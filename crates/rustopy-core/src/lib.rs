@@ -4,6 +4,7 @@
 //! renders their snapshots.
 
 pub mod control;
+pub mod copy;
 pub mod fsutil;
 pub mod hash;
 pub mod media;
