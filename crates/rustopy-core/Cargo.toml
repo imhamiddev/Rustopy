@@ -1,0 +1,16 @@
+[package]
+name = "rustopy-core"
+description = "Transfer engine for Rustopy: fast, pausable, resumable file copy and move"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "rustopy-app"
+description = "Rustopy desktop application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "rustopy"
+path = "src/main.rs"
+
+[dependencies]
+rustopy-core = { path = "../rustopy-core" }
