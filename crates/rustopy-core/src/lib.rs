@@ -8,6 +8,7 @@ pub mod copy;
 pub mod fsutil;
 pub mod hash;
 pub mod media;
+pub mod tuning;
 pub mod types;
 
 pub use control::{Cancelled, Control};
