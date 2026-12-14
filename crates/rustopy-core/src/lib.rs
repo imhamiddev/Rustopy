@@ -5,6 +5,7 @@
 
 pub mod control;
 pub mod fsutil;
+pub mod hash;
 pub mod media;
 pub mod types;
 
