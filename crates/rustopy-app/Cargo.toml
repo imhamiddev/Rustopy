@@ -13,6 +13,16 @@ path = "src/main.rs"
 
 [dependencies]
 rustopy-core = { path = "../rustopy-core" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+interprocess = "2"
+serde.workspace = true
+serde_json.workspace = true
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+thiserror.workspace = true
+tracing.workspace = true
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "image-default-formats"] }
 
 # The real windowing backend is only needed (and only built) on Windows.
@@ -22,6 +32,7 @@ slint = { version = "1.19", default-features = false, features = ["backend-winit
 # Software renderer + system fonts: used by the screenshot example to
 # preview the UI on any machine.
 [dev-dependencies]
+tempfile.workspace = true
 slint = { version = "1.19", default-features = false, features = ["std", "renderer-software", "renderer-femtovg", "software-renderer-systemfonts"] }
 
 [build-dependencies]
