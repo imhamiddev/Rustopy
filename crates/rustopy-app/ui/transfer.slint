@@ -1,0 +1,906 @@
+import { Theme, MediaKind } from "theme.slint";
+import { Icons, Icon, IconButton, PillButton, ProgressBar, MediaTile, Card, CheckRow } from "widgets.slint";
+
+export enum UiState { queued, running, paused, done, done-errors, cancelled }
+
+export struct FileRowData {
+    name: string,
+    media: MediaKind,
+    c1: color,
+    c2: color,
+    progress: float,
+    /// 0 waiting, 1 active, 2 done, 3 failed, 4 skipped
+    status: int,
+    label: string,
+}
+
+export struct FailedRowData {
+    name: string,
+    error: string,
+}
+
+component FileRow inherits Rectangle {
+    in property <FileRowData> data;
+    height: 26px;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        Rectangle {
+            width: 18px;
+            MediaTile {
+                y: (parent.height - self.height) / 2;
+                width: 18px;
+                height: 18px;
+                kind: root.data.media;
+                c1: root.data.c1;
+                c2: root.data.c2;
+            }
+        }
+        Text {
+            text: root.data.name;
+            font-size: 12px;
+            color: root.data.status == 0 || root.data.status == 4 ? Theme.text-2 : Theme.text;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Rectangle {
+            width: 84px;
+            ProgressBar {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: 4px;
+                value: root.data.progress;
+                c1: root.data.c1;
+                c2: root.data.c2;
+                dim: root.data.status == 0 || root.data.status == 4;
+            }
+        }
+        Text {
+            width: 46px;
+            text: root.data.label;
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            color: root.data.status == 1 ? root.data.c1
+                : root.data.status == 2 ? Theme.success
+                : root.data.status == 3 ? Theme.danger
+                : Theme.text-3;
+        }
+        Rectangle {
+            width: 15px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                width: 15px;
+                height: 15px;
+                source: root.data.status == 2 ? Icons.check-circle
+                    : root.data.status == 3 ? Icons.alert
+                    : root.data.status == 4 ? Icons.skip
+                    : Icons.clock;
+                tint: root.data.status == 2 ? Theme.success
+                    : root.data.status == 3 ? Theme.danger
+                    : root.data.status == 1 ? root.data.c1
+                    : Theme.text-3;
+            }
+        }
+    }
+}
+
+component InfoRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.text-2;
+    height: 18px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            width: 68px;
+            text: root.label;
+            font-size: 11px;
+            color: Theme.text-3;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            font-size: 11px;
+            color: root.value-color;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component StatItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> value;
+    in property <color> tint: Theme.text-2;
+    height: 24px;
+
+    HorizontalLayout {
+        spacing: 7px;
+        Rectangle {
+            width: 15px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                width: 14px;
+                height: 14px;
+                source: root.icon;
+                tint: root.tint;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: 11px;
+            color: Theme.text-2;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.value;
+            font-size: 11px;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TransferWindow inherits Window {
+    no-frame: true;
+    title: "Rustopy";
+    default-font-family: "Segoe UI Variable Text";
+    background: Theme.bg-bottom;
+    min-width: 460px;
+    max-width: 460px;
+    min-height: root.wanted-height;
+    max-height: root.wanted-height;
+    out property <length> wanted-height: lay.preferred-height + 2px;
+
+    // ---- header
+    in property <UiState> ui-state: UiState.running;
+    in property <string> state-label: "Copying";
+    in property <color> state-color: Theme.accent;
+    in property <string> title-text: "";
+    in property <string> path-text: "";
+    in property <string> percent-text: "0%";
+    in property <float> progress: 0;
+    in property <color> accent: Theme.accent;
+    in property <color> accent-2: Theme.accent-2;
+    in property <MediaKind> media: MediaKind.other;
+    in property <string> sizes-text: "";
+    in property <string> speed-text: "";
+    in property <string> eta-text: "";
+
+    // ---- file list
+    in property <[FileRowData]> rows;
+    in property <string> files-caption: "";
+    in property <bool> has-more-rows: false;
+    in-out property <bool> list-expanded: false;
+
+    // ---- details panel
+    in-out property <bool> details-open: false;
+    in property <string> graph-line: "M 0 40 L 100 40";
+    in property <string> graph-fill: "M 0 40 L 100 40 L 100 40 Z";
+    in property <string> speed-now-text: "0 B/s";
+    in property <string> stat-files-left: "0";
+    in property <string> stat-time-left: "--:--:--";
+    in property <string> stat-status: "";
+    in property <string> from-text: "";
+    in property <string> to-text: "";
+    in property <string> started-text: "";
+    in property <string> result-text: "";
+    in property <string> engine-text: "";
+    in property <string> resources-text: "";
+    in property <[FailedRowData]> failed-rows;
+    in property <int> failed-count: 0;
+
+    // ---- overlays
+    in-out property <bool> confirm-open: false;
+    in property <bool> conflict-open: false;
+    in property <string> conflict-name: "";
+    in property <string> conflict-existing: "";
+    in property <string> conflict-incoming: "";
+    in property <string> conflict-hint: "";
+    in property <string> conflict-compare-text: "";
+    in property <bool> conflict-comparing: false;
+    in-out property <string> rename-text: "";
+    property <bool> renaming: false;
+    property <bool> apply-all: false;
+
+    out property <bool> is-active: root.ui-state == UiState.running || root.ui-state == UiState.paused || root.ui-state == UiState.queued;
+
+    callback pause-clicked();
+    callback resume-clicked();
+    callback cancel-confirmed();
+    callback close-clicked();
+    callback minimize-clicked();
+    callback settings-clicked();
+    callback open-folder-clicked();
+    callback retry-failed-clicked();
+    callback view-changed();
+    /// action: 0 replace, 1 skip, 2 keep both, 3 rename
+    callback conflict-chosen(int, bool, string);
+    callback conflict-compare-clicked();
+
+    changed conflict-open => {
+        root.renaming = false;
+        root.apply-all = false;
+    }
+
+    Rectangle {
+        background: @linear-gradient(180deg, Theme.bg-top 0%, Theme.bg-bottom 100%);
+        border-width: 1px;
+        border-color: Theme.window-border;
+
+        lay := VerticalLayout {
+            padding: 1px;
+            spacing: 0px;
+
+            // ------------------------------------------------ title bar
+            Rectangle {
+                height: 38px;
+                WindowMoveArea {
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 6px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 8px;
+
+                        Rectangle {
+                            width: 16px;
+                            Image {
+                                y: (parent.height - self.height) / 2;
+                                width: 16px;
+                                height: 16px;
+                                source: Icons.logo;
+                            }
+                        }
+                        Text {
+                            text: "Rustopy";
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: chip-text.preferred-width + 22px;
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                height: 20px;
+                                border-radius: 10px;
+                                background: root.state-color.with-alpha(0.16);
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 5px;
+                                    Rectangle {
+                                        width: 6px;
+                                        Rectangle {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 6px;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: root.state-color;
+                                        }
+                                    }
+                                    chip-text := Text {
+                                        text: root.state-label;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: root.state-color;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        IconButton {
+                            icon: Icons.minimize;
+                            clicked => { root.minimize-clicked(); }
+                        }
+                        IconButton {
+                            icon: Icons.close;
+                            hover-bg: Theme.danger-2;
+                            clicked => { root.close-clicked(); }
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------ body
+            VerticalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-bottom: 6px;
+                spacing: 10px;
+
+                // transfer summary
+                Card {
+                    height: 96px;
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+
+                        Rectangle {
+                            width: 46px;
+                            MediaTile {
+                                y: 2px;
+                                width: 46px;
+                                height: 46px;
+                                kind: root.media;
+                                c1: root.accent;
+                                c2: root.accent-2;
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 5px;
+                            HorizontalLayout {
+                                Text {
+                                    text: root.title-text;
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: root.percent-text;
+                                    font-size: 20px;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: root.path-text;
+                                font-size: 11px;
+                                color: Theme.text-2;
+                                overflow: elide;
+                            }
+                            Rectangle {
+                                height: 8px;
+                                ProgressBar {
+                                    y: 1px;
+                                    width: parent.width;
+                                    value: root.progress;
+                                    c1: root.accent;
+                                    c2: root.accent-2;
+                                    dim: root.ui-state == UiState.paused || root.ui-state == UiState.queued;
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Text {
+                                    text: root.sizes-text;
+                                    font-size: 11px;
+                                    color: Theme.text-2;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Icon {
+                                        width: 12px;
+                                        y: (parent.height - self.height) / 2;
+                                        height: 12px;
+                                        source: Icons.bolt;
+                                        tint: root.accent;
+                                    }
+                                    Text {
+                                        text: root.speed-text;
+                                        font-size: 11px;
+                                        color: Theme.text-2;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Icon {
+                                        width: 12px;
+                                        y: (parent.height - self.height) / 2;
+                                        height: 12px;
+                                        source: Icons.clock;
+                                        tint: Theme.text-3;
+                                    }
+                                    Text {
+                                        text: root.eta-text;
+                                        font-size: 11px;
+                                        color: Theme.text-2;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // file list
+                Card {
+                    height: fl.preferred-height;
+                    fl := VerticalLayout {
+                        padding: 6px;
+                        spacing: 0px;
+
+                        HorizontalLayout {
+                            height: 24px;
+                            padding-left: 8px;
+                            padding-right: 4px;
+                            spacing: 6px;
+                            Text {
+                                text: "Files";
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: Theme.text-2;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.files-caption;
+                                font-size: 11px;
+                                color: Theme.text-3;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            if root.has-more-rows : Rectangle {
+                                width: more-label.preferred-width + 26px;
+                                border-radius: 7px;
+                                background: more-ta.has-hover ? Theme.hover : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 6px;
+                                    spacing: 3px;
+                                    more-label := Text {
+                                        text: root.list-expanded ? "Show less" : "Show more";
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: Theme.text-2;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle {
+                                        width: 12px;
+                                        Icon {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 12px;
+                                            height: 12px;
+                                            source: root.list-expanded ? Icons.chevron-up : Icons.chevron-down;
+                                            tint: Theme.text-2;
+                                        }
+                                    }
+                                }
+                                more-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.list-expanded = !root.list-expanded;
+                                        root.view-changed();
+                                    }
+                                }
+                            }
+                        }
+                        for row in root.rows : FileRow { data: row; }
+                    }
+                }
+
+                // details
+                if root.details-open : VerticalLayout {
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        height: 96px;
+
+                        Card {
+                            horizontal-stretch: 3;
+                            clip: true;
+                            Text {
+                                x: 12px;
+                                y: 9px;
+                                text: "Transfer speed";
+                                font-size: 11px;
+                                color: Theme.text-2;
+                            }
+                            Rectangle {
+                                x: parent.width - self.width - 10px;
+                                y: 8px;
+                                width: pill-text.preferred-width + 16px;
+                                height: 18px;
+                                border-radius: 9px;
+                                background: Theme.success.with-alpha(0.18);
+                                pill-text := Text {
+                                    text: root.speed-now-text;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    color: Theme.success;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            for frac in [0.35, 0.6, 0.85] : Rectangle {
+                                x: 1px;
+                                y: 32px + (parent.height - 34px) * frac;
+                                width: parent.width - 2px;
+                                height: 1px;
+                                background: Theme.track;
+                            }
+                            Path {
+                                x: 1px;
+                                y: 32px;
+                                width: parent.width - 2px;
+                                height: parent.height - 33px;
+                                viewbox-width: 100;
+                                viewbox-height: 40;
+                                commands: root.graph-fill;
+                                fill: @linear-gradient(180deg, #34D39966 0%, #34D39900 100%);
+                            }
+                            Path {
+                                x: 1px;
+                                y: 32px;
+                                width: parent.width - 2px;
+                                height: parent.height - 33px;
+                                viewbox-width: 100;
+                                viewbox-height: 40;
+                                commands: root.graph-line;
+                                stroke: Theme.success;
+                                stroke-width: 1.6px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                            }
+                        }
+                        Card {
+                            horizontal-stretch: 2;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 2px;
+                                alignment: center;
+                                StatItem {
+                                    icon: Icons.media-file;
+                                    label: "Files left";
+                                    value: root.stat-files-left;
+                                }
+                                StatItem {
+                                    icon: Icons.clock;
+                                    label: "Time left";
+                                    value: root.stat-time-left;
+                                }
+                                StatItem {
+                                    icon: root.ui-state == UiState.done-errors ? Icons.alert : Icons.check-circle;
+                                    tint: root.state-color;
+                                    label: "Status";
+                                    value: root.stat-status;
+                                }
+                            }
+                        }
+                    }
+
+                    Card {
+                        height: info.preferred-height;
+                        info := VerticalLayout {
+                            padding: 10px;
+                            spacing: 4px;
+                            InfoRow { label: "From"; value: root.from-text; }
+                            InfoRow { label: "To"; value: root.to-text; }
+                            InfoRow { label: "Started"; value: root.started-text; }
+                            InfoRow { label: "Result"; value: root.result-text; }
+                            InfoRow { label: "Engine"; value: root.engine-text; }
+                            InfoRow { label: "Resources"; value: root.resources-text; }
+                        }
+                    }
+
+                    if root.failed-count > 0 : Card {
+                        height: fail.preferred-height;
+                        fail := VerticalLayout {
+                            padding: 10px;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                height: 24px;
+                                Text {
+                                    text: "Failed files (" + root.failed-count + ")";
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    color: Theme.danger;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                PillButton {
+                                    height: 24px;
+                                    text: "Retry failed";
+                                    icon: Icons.retry;
+                                    clicked => { root.retry-failed-clicked(); }
+                                }
+                            }
+                            for item in root.failed-rows : Rectangle {
+                                height: 18px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: item.name;
+                                        font-size: 11px;
+                                        color: Theme.text;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: item.error;
+                                        font-size: 11px;
+                                        color: Theme.text-3;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 2;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------ footer
+            Rectangle {
+                height: 48px;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    padding-top: 9px;
+                    padding-bottom: 9px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: details-label.preferred-width + 34px;
+                        border-radius: 8px;
+                        background: details-ta.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            Rectangle {
+                                width: 14px;
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 14px;
+                                    height: 14px;
+                                    source: root.details-open ? Icons.chevron-up : Icons.chevron-down;
+                                    tint: Theme.text-2;
+                                }
+                            }
+                            details-label := Text {
+                                text: root.details-open ? "Less details" : "More details";
+                                font-size: 12px;
+                                color: Theme.text-2;
+                                vertical-alignment: center;
+                            }
+                        }
+                        details-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.details-open = !root.details-open;
+                                root.view-changed();
+                            }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    IconButton {
+                        icon: Icons.settings;
+                        clicked => { root.settings-clicked(); }
+                    }
+                    if root.is-active : PillButton {
+                        text: root.ui-state == UiState.paused ? "Resume" : "Pause";
+                        icon: root.ui-state == UiState.paused ? Icons.play : Icons.pause;
+                        enabled: root.ui-state != UiState.queued;
+                        clicked => {
+                            if (root.ui-state == UiState.paused) {
+                                root.resume-clicked();
+                            } else {
+                                root.pause-clicked();
+                            }
+                        }
+                    }
+                    if root.is-active : PillButton {
+                        text: "Cancel";
+                        icon: Icons.close;
+                        clicked => { root.confirm-open = true; }
+                    }
+                    if !root.is-active : PillButton {
+                        text: "Open folder";
+                        icon: Icons.folder;
+                        clicked => { root.open-folder-clicked(); }
+                    }
+                    if !root.is-active : PillButton {
+                        text: "Close";
+                        primary: true;
+                        clicked => { root.close-clicked(); }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------ confirm cancel
+        if root.confirm-open : Rectangle {
+            x: 1px;
+            y: 39px;
+            width: parent.width - 2px;
+            height: parent.height - 40px;
+            background: Theme.scrim;
+            TouchArea { }
+            Card {
+                background: Theme.surface-raised;
+                width: 330px;
+                height: cc.preferred-height;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                cc := VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text {
+                        text: "Cancel this transfer?";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: "Files that were already transferred stay at the destination. The file being written right now is discarded.";
+                        font-size: 12px;
+                        color: Theme.text-2;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        padding-top: 8px;
+                        spacing: 8px;
+                        alignment: end;
+                        PillButton {
+                            text: "Keep going";
+                            clicked => { root.confirm-open = false; }
+                        }
+                        PillButton {
+                            text: "Cancel transfer";
+                            danger: true;
+                            clicked => {
+                                root.confirm-open = false;
+                                root.cancel-confirmed();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------ file conflict
+        if root.conflict-open : Rectangle {
+            x: 1px;
+            y: 39px;
+            width: parent.width - 2px;
+            height: parent.height - 40px;
+            background: Theme.scrim;
+            TouchArea { }
+            Card {
+                background: Theme.surface-raised;
+                width: 420px;
+                height: cf.preferred-height;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                cf := VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text {
+                        text: "File already exists";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: root.conflict-name;
+                        font-size: 12px;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 46px;
+                            border-radius: 9px;
+                            background: Theme.track;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 2px;
+                                Text { text: "In destination"; font-size: 10px; color: Theme.text-3; }
+                                Text { text: root.conflict-existing; font-size: 11px; color: Theme.text; overflow: elide; }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 46px;
+                            border-radius: 9px;
+                            background: Theme.track;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 2px;
+                                Text { text: "Incoming"; font-size: 10px; color: Theme.text-3; }
+                                Text { text: root.conflict-incoming; font-size: 11px; color: Theme.text; overflow: elide; }
+                            }
+                        }
+                    }
+                    if root.conflict-hint != "" : Text {
+                        text: root.conflict-hint;
+                        font-size: 11px;
+                        color: Theme.success;
+                        wrap: word-wrap;
+                    }
+                    if root.conflict-compare-text != "" || root.conflict-comparing : Text {
+                        text: root.conflict-comparing ? "Comparing contents…" : root.conflict-compare-text;
+                        font-size: 11px;
+                        color: Theme.text-2;
+                        wrap: word-wrap;
+                    }
+                    if root.renaming : Rectangle {
+                        height: 30px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+                        background: Theme.track;
+                        rename-input := TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text <=> root.rename-text;
+                            font-size: 12px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            single-line: true;
+                            init => { self.focus(); }
+                            accepted => { root.conflict-chosen(3, root.apply-all, root.rename-text); }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-top: 4px;
+                        spacing: 8px;
+                        PillButton {
+                            text: "Replace";
+                            primary: true;
+                            clicked => { root.conflict-chosen(0, root.apply-all, ""); }
+                        }
+                        PillButton {
+                            text: "Skip";
+                            clicked => { root.conflict-chosen(1, root.apply-all, ""); }
+                        }
+                        PillButton {
+                            text: "Keep both";
+                            clicked => { root.conflict-chosen(2, root.apply-all, ""); }
+                        }
+                        PillButton {
+                            text: root.renaming ? "Save name" : "Rename";
+                            clicked => {
+                                if (root.renaming) {
+                                    root.conflict-chosen(3, root.apply-all, root.rename-text);
+                                } else {
+                                    root.renaming = true;
+                                }
+                            }
+                        }
+                        PillButton {
+                            text: "Compare";
+                            enabled: !root.conflict-comparing;
+                            clicked => { root.conflict-compare-clicked(); }
+                        }
+                    }
+                    CheckRow {
+                        text: "Do this for all remaining conflicts";
+                        checked <=> root.apply-all;
+                    }
+                }
+            }
+        }
+    }
+}
