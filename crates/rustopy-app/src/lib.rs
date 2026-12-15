@@ -3,6 +3,7 @@
 pub mod cli;
 pub mod format;
 pub mod ipc;
+pub mod platform;
 pub mod settings;
 pub mod view;
 pub mod ui;
