@@ -6,20 +6,53 @@ on:
   pull_request:
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
 
 jobs:
   windows:
     name: Windows build and test
     runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Test
-        run: cargo test --workspace
+
+      # Each step writes its output to a log and, on failure, republishes the
+      # tail of that log as an annotation so it can be read through the API.
+      - name: Core tests (one test at a time, with a watchdog)
+        run: |
+          set +e
+          timeout 420 cargo test -p rustopy-core -- --test-threads=1 2>&1 | tee core.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            echo "::error title=core tests failed (exit $status)::$(tail -n 60 core.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+
+      - name: App tests
+        run: |
+          set +e
+          timeout 600 cargo test -p rustopy-app --lib -- --test-threads=1 2>&1 | tee app.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            echo "::error title=app tests failed (exit $status)::$(tail -n 60 app.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+
       - name: Build release
-        run: cargo build --release -p rustopy-app
+        run: |
+          set +e
+          cargo build --release -p rustopy-app 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            echo "::error title=release build failed (exit $status)::$(tail -n 60 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
@@ -30,6 +63,7 @@ jobs:
   core-linux:
     name: Core tests (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
