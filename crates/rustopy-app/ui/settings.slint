@@ -1,0 +1,266 @@
+import { Theme } from "theme.slint";
+import { Icons, IconButton, Segmented, ToggleSwitch, Card } from "widgets.slint";
+
+component SectionTitle inherits Rectangle {
+    in property <string> text;
+    height: 30px;
+    Text {
+        x: 4px;
+        y: 10px;
+        text: root.text;
+        font-size: 11px;
+        font-weight: 700;
+        color: Theme.text-3;
+    }
+}
+
+/// Title and hint on the left, a control on the right.
+component ToggleRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled();
+    height: 46px;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.hint;
+                font-size: 10.5px;
+                color: Theme.text-3;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            width: 38px;
+            ToggleSwitch {
+                y: (parent.height - self.height) / 2;
+                checked <=> root.checked;
+                toggled => { root.toggled(); }
+            }
+        }
+    }
+}
+
+/// Title and hint on top, a segmented control underneath.
+component ChoiceRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <[string]> options;
+    in-out property <int> current;
+    callback selected();
+    height: 72px;
+
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        VerticalLayout {
+            spacing: 1px;
+            Text {
+                text: root.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text;
+            }
+            Text {
+                text: root.hint;
+                font-size: 10.5px;
+                color: Theme.text-3;
+                overflow: elide;
+            }
+        }
+        Segmented {
+            options: root.options;
+            current <=> root.current;
+            selected(i) => { root.selected(); }
+        }
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.card-border;
+}
+
+export component SettingsWindow inherits Window {
+    no-frame: true;
+    title: "Rustopy settings";
+    default-font-family: "Segoe UI Variable Text";
+    background: Theme.bg-bottom;
+    min-width: 460px;
+    max-width: 460px;
+    min-height: lay.preferred-height + 2px;
+    max-height: lay.preferred-height + 2px;
+
+    in-out property <bool> auto-close;
+    in-out property <bool> notifications;
+    in-out property <bool> autostart;
+    in-out property <bool> skip-duplicates;
+    in-out property <bool> hash-duplicates;
+    in-out property <bool> verify;
+    in-out property <int> theme-index;
+    in-out property <int> concurrency-index;
+    in-out property <int> conflict-index;
+    in-out property <int> retries-index;
+
+    callback changed();
+    callback close-clicked();
+
+    Rectangle {
+        background: @linear-gradient(180deg, Theme.bg-top 0%, Theme.bg-bottom 100%);
+        border-width: 1px;
+        border-color: Theme.window-border;
+
+        lay := VerticalLayout {
+            padding: 1px;
+            spacing: 0px;
+
+            Rectangle {
+                height: 38px;
+                WindowMoveArea {
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 6px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: 16px;
+                            Image {
+                                y: (parent.height - self.height) / 2;
+                                width: 16px;
+                                height: 16px;
+                                source: Icons.logo;
+                            }
+                        }
+                        Text {
+                            text: "Settings";
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        IconButton {
+                            icon: Icons.close;
+                            hover-bg: Theme.danger-2;
+                            clicked => { root.close-clicked(); }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-bottom: 14px;
+                spacing: 0px;
+
+                SectionTitle { text: "GENERAL"; }
+                Card {
+                    height: general.preferred-height;
+                    general := VerticalLayout {
+                        padding-top: 2px;
+                        padding-bottom: 2px;
+                        ToggleRow {
+                            title: "Close when finished";
+                            hint: "Windows close by themselves after a clean transfer";
+                            checked <=> root.auto-close;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Notify when finished";
+                            hint: "Show a Windows notification after each transfer";
+                            checked <=> root.notifications;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Start with Windows";
+                            hint: "Run quietly in the tray after you sign in";
+                            checked <=> root.autostart;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ChoiceRow {
+                            title: "Appearance";
+                            hint: "System follows the Windows app mode";
+                            options: ["System", "Dark", "Light"];
+                            current <=> root.theme-index;
+                            selected => { root.changed(); }
+                        }
+                    }
+                }
+
+                SectionTitle { text: "TRANSFERS"; }
+                Card {
+                    height: transfers.preferred-height;
+                    transfers := VerticalLayout {
+                        padding-top: 2px;
+                        padding-bottom: 2px;
+                        ChoiceRow {
+                            title: "Run at the same time";
+                            hint: "Extra transfers wait in the queue by default";
+                            options: ["One by one", "2", "3", "All at once"];
+                            current <=> root.concurrency-index;
+                            selected => { root.changed(); }
+                        }
+                        Divider { }
+                        ChoiceRow {
+                            title: "When a file already exists";
+                            hint: "Applies to new transfers";
+                            options: ["Ask", "Replace", "Skip", "Keep both", "If newer"];
+                            current <=> root.conflict-index;
+                            selected => { root.changed(); }
+                        }
+                        Divider { }
+                        ChoiceRow {
+                            title: "Retry failed files automatically";
+                            hint: "Attempts before a file is reported as failed";
+                            options: ["Off", "1", "3", "5"];
+                            current <=> root.retries-index;
+                            selected => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Skip duplicates";
+                            hint: "Same name, size and date at the destination";
+                            checked <=> root.skip-duplicates;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Detect duplicates by content";
+                            hint: "Also compares file hashes (slower, more accurate)";
+                            checked <=> root.hash-duplicates;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Verify copied files";
+                            hint: "Re-reads every file after copying (slower)";
+                            checked <=> root.verify;
+                            toggled => { root.changed(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

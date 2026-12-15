@@ -205,6 +205,8 @@ export component TransferWindow inherits Window {
 
     // ---- overlays
     in-out property <bool> confirm-open: false;
+    /// Files are being dragged over the window.
+    in property <bool> drop-active: false;
     in property <bool> conflict-open: false;
     in property <string> conflict-name: "";
     in property <string> conflict-existing: "";
@@ -221,6 +223,7 @@ export component TransferWindow inherits Window {
     callback pause-clicked();
     callback resume-clicked();
     callback cancel-confirmed();
+    callback confirm-dismissed();
     callback close-clicked();
     callback minimize-clicked();
     callback settings-clicked();
@@ -761,7 +764,10 @@ export component TransferWindow inherits Window {
                         alignment: end;
                         PillButton {
                             text: "Keep going";
-                            clicked => { root.confirm-open = false; }
+                            clicked => {
+                                root.confirm-open = false;
+                                root.confirm-dismissed();
+                            }
                         }
                         PillButton {
                             text: "Cancel transfer";
@@ -900,6 +906,26 @@ export component TransferWindow inherits Window {
                         checked <=> root.apply-all;
                     }
                 }
+            }
+        }
+
+        // ------------------------------------------------ drag & drop target
+        if root.drop-active : Rectangle {
+            x: 6px;
+            y: 44px;
+            width: parent.width - 12px;
+            height: parent.height - 50px;
+            border-radius: 12px;
+            border-width: 2px;
+            border-color: Theme.accent;
+            background: Theme.accent.with-alpha(0.16);
+            Text {
+                text: "Drop to add to this transfer";
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
     }
