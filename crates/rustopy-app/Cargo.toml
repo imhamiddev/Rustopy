@@ -13,3 +13,16 @@ path = "src/main.rs"
 
 [dependencies]
 rustopy-core = { path = "../rustopy-core" }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "image-default-formats"] }
+
+# The real windowing backend is only needed (and only built) on Windows.
+[target.'cfg(windows)'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["backend-winit", "renderer-femtovg", "renderer-software", "raw-window-handle-06"] }
+
+# Software renderer + system fonts: used by the screenshot example to
+# preview the UI on any machine.
+[dev-dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "renderer-software", "renderer-femtovg", "software-renderer-systemfonts"] }
+
+[build-dependencies]
+slint-build = "1.19"

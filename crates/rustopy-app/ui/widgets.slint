@@ -1,0 +1,281 @@
+import { Theme, MediaKind } from "theme.slint";
+
+export global Icons {
+    out property <image> close: @image-url("icons/close.svg");
+    out property <image> minimize: @image-url("icons/minimize.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> chevron-down: @image-url("icons/chevron-down.svg");
+    out property <image> chevron-up: @image-url("icons/chevron-up.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> check-circle: @image-url("icons/check-circle.svg");
+    out property <image> alert: @image-url("icons/alert.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> bolt: @image-url("icons/bolt.svg");
+    out property <image> folder: @image-url("icons/folder.svg");
+    out property <image> retry: @image-url("icons/retry.svg");
+    out property <image> skip: @image-url("icons/skip.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> logo: @image-url("icons/logo.svg");
+    out property <image> media-image: @image-url("icons/image.svg");
+    out property <image> media-audio: @image-url("icons/audio.svg");
+    out property <image> media-video: @image-url("icons/video.svg");
+    out property <image> media-document: @image-url("icons/document.svg");
+    out property <image> media-archive: @image-url("icons/archive.svg");
+    out property <image> media-code: @image-url("icons/code.svg");
+    out property <image> media-file: @image-url("icons/file.svg");
+}
+
+/// A monochrome glyph tinted with `tint`.
+export component Icon inherits Image {
+    in property <color> tint: Theme.text-2;
+    colorize: tint;
+    image-fit: contain;
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.text-2;
+    in property <color> hover-bg: Theme.hover;
+    in property <length> icon-size: 14px;
+    callback clicked();
+
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: ta.has-hover ? root.hover-bg : transparent;
+    animate background { duration: 120ms; }
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.icon;
+        tint: ta.has-hover ? Theme.text : root.tint;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Compact rounded button. `primary` is the accent gradient, `danger` is red.
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 30px;
+    preferred-width: content.preferred-width;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: root.primary || root.danger ? #FFFFFF22 : Theme.button-border;
+    opacity: root.enabled ? 1.0 : 0.45;
+    background: root.primary
+        ? @linear-gradient(180deg, Theme.accent 0%, Theme.accent-2 100%)
+        : root.danger
+            ? @linear-gradient(180deg, Theme.danger 0%, Theme.danger-2 100%)
+            : (ta.has-hover && root.enabled ? Theme.hover : Theme.button);
+    animate background { duration: 120ms; }
+
+    content := HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        padding-left: 12px;
+        padding-right: 12px;
+        if root.icon.width > 0 : Icon {
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            tint: root.primary || root.danger ? white : Theme.text;
+        }
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: root.primary || root.danger ? white : Theme.text;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Thin progress bar whose gradient colours animate when the media type changes.
+export component ProgressBar inherits Rectangle {
+    in property <float> value: 0;
+    in property <color> c1: Theme.accent;
+    in property <color> c2: Theme.accent-2;
+    in property <bool> dim: false;
+    property <color> shown-1: root.c1;
+    property <color> shown-2: root.c2;
+    animate shown-1, shown-2 { duration: 350ms; easing: ease-in-out; }
+
+    height: 6px;
+    border-radius: self.height / 2;
+    background: Theme.track;
+    clip: true;
+
+    Rectangle {
+        x: 0;
+        height: parent.height;
+        width: parent.width * clamp(root.value, 0, 1);
+        border-radius: parent.border-radius;
+        background: @linear-gradient(90deg, root.shown-1, root.shown-2);
+        opacity: root.dim ? 0.55 : 1.0;
+        animate width { duration: 200ms; easing: ease-out; }
+    }
+}
+
+/// Rounded gradient tile with a glyph for the media type.
+export component MediaTile inherits Rectangle {
+    in property <MediaKind> kind: MediaKind.other;
+    in property <color> c1: #94A3B8;
+    in property <color> c2: #64748B;
+    property <color> shown-1: root.c1;
+    property <color> shown-2: root.c2;
+    animate shown-1, shown-2 { duration: 300ms; }
+
+    border-radius: self.width * 0.28;
+    background: @linear-gradient(135deg, root.shown-1, root.shown-2);
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: parent.width * 0.56;
+        height: self.width;
+        tint: white;
+        source: root.kind == MediaKind.image ? Icons.media-image
+            : root.kind == MediaKind.audio ? Icons.media-audio
+            : root.kind == MediaKind.video ? Icons.media-video
+            : root.kind == MediaKind.document ? Icons.media-document
+            : root.kind == MediaKind.archive ? Icons.media-archive
+            : root.kind == MediaKind.code ? Icons.media-code
+            : root.kind == MediaKind.folder ? Icons.folder
+            : Icons.media-file;
+    }
+}
+
+/// Soft glass panel.
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    border-radius: 12px;
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.checked ? Theme.accent : Theme.track;
+    animate background { duration: 150ms; }
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+/// Row of mutually exclusive options.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current: 0;
+    callback selected(int);
+
+    height: 28px;
+    border-radius: 9px;
+    background: Theme.track;
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for option[i] in root.options : Rectangle {
+            border-radius: 7px;
+            background: root.current == i ? Theme.surface-raised : transparent;
+            border-width: root.current == i ? 1px : 0px;
+            border-color: Theme.card-border;
+            animate background { duration: 120ms; }
+            Text {
+                text: option;
+                font-size: 11px;
+                font-weight: root.current == i ? 600 : 400;
+                color: root.current == i ? Theme.text : Theme.text-2;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = i;
+                    root.selected(i);
+                }
+            }
+        }
+    }
+}
+
+export component CheckRow inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked: false;
+    height: 24px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 5px;
+            border-width: 1.5px;
+            border-color: root.checked ? Theme.accent : Theme.text-3;
+            background: root.checked ? Theme.accent : transparent;
+            animate background { duration: 120ms; }
+            if root.checked : Icon {
+                x: 2px;
+                y: 2px;
+                width: 12px;
+                height: 12px;
+                source: Icons.check;
+                tint: white;
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: 12px;
+            color: Theme.text-2;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; }
+    }
+}
