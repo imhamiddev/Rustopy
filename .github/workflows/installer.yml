@@ -1,0 +1,60 @@
+name: Installer
+
+# Builds the Setup.exe for an existing release from its published rustopy.exe
+# (no rebuild) and attaches it to that release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        default: v0.1.0
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the released binary
+        run: |
+          v="${TAG#v}"
+          gh release download "$TAG" --pattern "Rustopy-$v-windows-x64.zip" --repo "$GITHUB_REPOSITORY"
+          powershell -NoProfile -Command "Expand-Archive -Force Rustopy-$v-windows-x64.zip -DestinationPath unzipped"
+          mkdir -p target/release
+          cp unzipped/rustopy.exe target/release/rustopy.exe
+
+      - name: Build installer
+        run: |
+          set +e
+          v="${TAG#v}"
+          choco install innosetup -y --no-progress > choco.log 2>&1
+          iscc=$(find "/c/Program Files (x86)" "/c/Program Files" -maxdepth 2 -iname ISCC.exe 2>/dev/null | head -1)
+          if [ -z "$iscc" ]; then
+            echo "::error title=ISCC not found::$(tail -n 30 choco.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+          "$iscc" "/DAppVersion=$v" installer/rustopy.iss > iscc.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            echo "::error title=ISCC failed (exit $status)::$(tail -n 40 iscc.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+          ls dist-installer
+
+      - name: Attach to the release
+        run: |
+          v="${TAG#v}"
+          cp "dist-installer/Rustopy-Setup-$v.exe" .
+          gh release download "$TAG" --pattern "Rustopy-$v-windows-x64.zip" --repo "$GITHUB_REPOSITORY" --clobber
+          sha256sum "Rustopy-$v-windows-x64.zip" "Rustopy-Setup-$v.exe" > SHA256SUMS.txt
+          gh release upload "$TAG" "Rustopy-Setup-$v.exe" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"

@@ -35,12 +35,6 @@ Name: "{autoprograms}\Rustopy"; Filename: "{app}\rustopy.exe"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Rustopy"; ValueData: """{app}\rustopy.exe"" --background"; Tasks: autostart; Flags: uninsdeletevalue
-; Entries the app itself may add later: remove them again on uninstall.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Rustopy"; Flags: dontcreatekey uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Rustopy.Paste"; ValueType: none; Flags: dontcreatekey uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Drive\Background\shell\Rustopy.Paste"; ValueType: none; Flags: dontcreatekey uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\Rustopy.PasteInto"; ValueType: none; Flags: dontcreatekey uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Rustopy"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\rustopy.exe"; Parameters: "--background"; Description: "Start Rustopy now"; Flags: nowait postinstall skipifsilent
@@ -57,4 +51,17 @@ begin
   if FileExists(ExpandConstant('{app}\rustopy.exe')) then
     Exec(ExpandConstant('{app}\rustopy.exe'), 'quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
+end;
+
+// Remove everything the app itself may have added for this user.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Rustopy');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\Directory\Background\shell\Rustopy.Paste');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\Drive\Background\shell\Rustopy.Paste');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\Directory\shell\Rustopy.PasteInto');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\Rustopy');
+  end;
 end;

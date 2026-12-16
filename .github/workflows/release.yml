@@ -50,9 +50,16 @@ jobs:
       - name: Installer (Inno Setup)
         continue-on-error: true
         run: |
-          choco install innosetup -y --no-progress
-          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/DAppVersion=$VERSION" installer/rustopy.iss
-          cp dist-installer/Rustopy-Setup-$VERSION.exe .
+          set +e
+          choco install innosetup -y --no-progress > choco.log 2>&1
+          iscc=$(find "/c/Program Files (x86)" "/c/Program Files" -maxdepth 2 -iname ISCC.exe 2>/dev/null | head -1)
+          "$iscc" "/DAppVersion=$VERSION" installer/rustopy.iss > iscc.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            echo "::warning title=installer failed (exit $status)::$(tail -n 40 iscc.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+          cp "dist-installer/Rustopy-Setup-$VERSION.exe" .
 
       - name: Checksums
         run: sha256sum Rustopy-* > SHA256SUMS.txt && cat SHA256SUMS.txt
