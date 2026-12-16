@@ -74,8 +74,10 @@ pub struct Settings {
     pub auto_close: bool,
     pub notifications: bool,
     pub autostart: bool,
-    /// Take over Explorer's copy/move (Ctrl+V, drag and drop, context menu).
+    /// Take over Ctrl+V in Explorer and on the desktop (experimental).
     pub intercept_explorer: bool,
+    /// "Paste with Rustopy" entries in Explorer's right-click menu.
+    pub context_menu: bool,
     pub theme: ThemeMode,
     pub concurrency: Concurrency,
     pub conflict: ConflictPolicy,
@@ -93,6 +95,7 @@ impl Default for Settings {
             notifications: true,
             autostart: false,
             intercept_explorer: false,
+            context_menu: false,
             theme: ThemeMode::System,
             concurrency: Concurrency::One,
             conflict: ConflictPolicy::Ask,
@@ -185,6 +188,7 @@ mod tests {
         assert_eq!(s.concurrency.limit(), 1);
         assert_eq!(s.conflict, ConflictPolicy::Ask);
         assert_eq!(s.retries, 3);
+        assert!(!s.intercept_explorer && !s.context_menu, "invasive integrations are opt-in");
     }
 
     #[test]

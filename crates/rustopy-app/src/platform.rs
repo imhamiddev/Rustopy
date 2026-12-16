@@ -2,7 +2,36 @@
 //! non-Windows versions are harmless stand-ins so the rest of the crate can be
 //! built and tested anywhere.
 
+use rustopy_core::JobKind;
 use std::path::{Path, PathBuf};
+
+/// Files waiting on the clipboard and what Explorer intended to do with them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipboardFiles {
+    pub paths: Vec<PathBuf>,
+    /// `Move` when the files were cut, `Copy` otherwise.
+    pub kind: JobKind,
+}
+
+/// Files copied or cut in Explorer, if the clipboard holds any.
+pub fn clipboard_files() -> Option<ClipboardFiles> {
+    imp::clipboard_files()
+}
+
+/// Empties the clipboard (Explorer does the same after pasting cut files).
+pub fn clear_clipboard() {
+    imp::clear_clipboard();
+}
+
+/// Are the "Paste with Rustopy" menu entries installed for this user?
+pub fn context_menu_installed() -> bool {
+    imp::context_menu_installed()
+}
+
+/// Adds or removes the Explorer context-menu entries (no admin rights needed).
+pub fn set_context_menu(enabled: bool) -> std::io::Result<()> {
+    imp::set_context_menu(enabled)
+}
 
 /// Keeps a window's drag-and-drop registration alive.
 pub struct DropGuard(#[allow(dead_code)] imp::DropGuardInner);
@@ -146,6 +175,121 @@ mod imp {
             let margins = MARGINS { cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1 };
             DwmExtendFrameIntoClientArea(hwnd, &margins);
         }
+    }
+
+
+    // ---------------------------------------------------------------- clipboard
+
+    pub fn clipboard_files() -> Option<ClipboardFiles> {
+        use std::time::Duration;
+        use windows::core::w;
+        use windows::Win32::Foundation::HGLOBAL;
+        use windows::Win32::System::DataExchange::{
+            CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+            RegisterClipboardFormatW,
+        };
+        use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+        use windows::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_MOVE};
+        use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+        // SAFETY: standard clipboard protocol; the clipboard is closed on every path.
+        unsafe {
+            if IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_err() {
+                return None;
+            }
+            let mut opened = false;
+            for _ in 0..10 {
+                if OpenClipboard(None).is_ok() {
+                    opened = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if !opened {
+                return None;
+            }
+
+            let result = (|| {
+                let handle = GetClipboardData(CF_HDROP.0 as u32).ok()?;
+                let hdrop = HDROP(handle.0);
+                let count = DragQueryFileW(hdrop, u32::MAX, None);
+                let mut paths = Vec::with_capacity(count as usize);
+                for i in 0..count {
+                    let len = DragQueryFileW(hdrop, i, None) as usize;
+                    let mut buf = vec![0u16; len + 1];
+                    let n = DragQueryFileW(hdrop, i, Some(&mut buf)) as usize;
+                    paths.push(PathBuf::from(String::from_utf16_lossy(&buf[..n])));
+                }
+                if paths.is_empty() {
+                    return None;
+                }
+
+                let mut kind = JobKind::Copy;
+                let format = RegisterClipboardFormatW(w!("Preferred DropEffect"));
+                if let Ok(effect) = GetClipboardData(format) {
+                    let hglobal = HGLOBAL(effect.0);
+                    let ptr = GlobalLock(hglobal) as *const u32;
+                    if !ptr.is_null() {
+                        let flags = *ptr;
+                        if flags & DROPEFFECT_MOVE.0 != 0 && flags & DROPEFFECT_COPY.0 == 0 {
+                            kind = JobKind::Move;
+                        }
+                        let _ = GlobalUnlock(hglobal);
+                    }
+                }
+                Some(ClipboardFiles { paths, kind })
+            })();
+            let _ = CloseClipboard();
+            result
+        }
+    }
+
+    pub fn clear_clipboard() {
+        use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard};
+        // SAFETY: open/empty/close pairing.
+        unsafe {
+            if OpenClipboard(None).is_ok() {
+                let _ = EmptyClipboard();
+                let _ = CloseClipboard();
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- context menu
+
+    /// (registry key under HKCU\Software\Classes, menu text, argument placeholder)
+    const MENU_ENTRIES: [(&str, &str, &str); 3] = [
+        (r"Directory\Background\shell\Rustopy.Paste", "Paste with Rustopy", "%V"),
+        (r"Drive\Background\shell\Rustopy.Paste", "Paste with Rustopy", "%V"),
+        (r"Directory\shell\Rustopy.PasteInto", "Paste into folder with Rustopy", "%1"),
+    ];
+    const CLASSES: &str = r"Software\Classes";
+
+    pub fn context_menu_installed() -> bool {
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(format!(r"{CLASSES}\{}", MENU_ENTRIES[0].0), KEY_READ)
+            .is_ok()
+    }
+
+    pub fn set_context_menu(enabled: bool) -> std::io::Result<()> {
+        let classes = RegKey::predef(HKEY_CURRENT_USER);
+        for (key, text, arg) in MENU_ENTRIES {
+            let path = format!(r"{CLASSES}\{key}");
+            if enabled {
+                let exe = std::env::current_exe()?;
+                let (menu, _) = classes.create_subkey(&path)?;
+                menu.set_value("", &text)?;
+                menu.set_value("Icon", &format!("\"{}\",0", exe.display()))?;
+                let (command, _) = menu.create_subkey("command")?;
+                command.set_value("", &format!("\"{}\" paste --to \"{arg}\"", exe.display()))?;
+            } else {
+                match classes.delete_subkey_all(&path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
     }
 
     pub struct DropGuardInner {
@@ -304,6 +448,17 @@ mod imp {
     use super::*;
 
     pub struct DropGuardInner;
+
+    pub fn clipboard_files() -> Option<ClipboardFiles> {
+        None
+    }
+    pub fn clear_clipboard() {}
+    pub fn context_menu_installed() -> bool {
+        false
+    }
+    pub fn set_context_menu(_enabled: bool) -> std::io::Result<()> {
+        Ok(())
+    }
 
     pub fn system_prefers_dark() -> bool {
         true

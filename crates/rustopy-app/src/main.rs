@@ -3,7 +3,7 @@
 use clap::Parser;
 use rustopy_app::cli::{Action, Cli};
 use rustopy_app::ipc::{self, Request};
-use rustopy_app::{manager, settings};
+use rustopy_app::{manager, platform, settings};
 use tracing_subscriber::EnvFilter;
 
 fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
@@ -39,8 +39,19 @@ fn main() {
             Some(request)
         }
         Action::PasteClipboard { dest } => {
-            tracing::warn!(dest = %dest.display(), "clipboard paste is not available yet");
-            return;
+            let Some(files) = platform::clipboard_files() else {
+                tracing::info!("nothing to paste: the clipboard holds no files");
+                return;
+            };
+            let kind = files.kind;
+            let request = Request::Transfer { kind, dest, sources: files.paths };
+            if kind == rustopy_core::JobKind::Move {
+                platform::clear_clipboard(); // cut files are consumed by the paste
+            }
+            if ipc::send(&request).is_ok() {
+                return;
+            }
+            Some(request)
         }
         Action::Launch { .. } => {
             if ipc::send(&Request::Show).is_ok() {
