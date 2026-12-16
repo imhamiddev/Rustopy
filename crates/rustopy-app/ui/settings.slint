@@ -111,6 +111,8 @@ export component SettingsWindow inherits Window {
     in-out property <bool> auto-close;
     in-out property <bool> notifications;
     in-out property <bool> autostart;
+    in-out property <bool> context-menu;
+    in-out property <bool> intercept-explorer;
     in-out property <bool> skip-duplicates;
     in-out property <bool> hash-duplicates;
     in-out property <bool> verify;
@@ -196,6 +198,20 @@ export component SettingsWindow inherits Window {
                             title: "Start with Windows";
                             hint: "Run quietly in the tray after you sign in";
                             checked <=> root.autostart;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Right-click menu";
+                            hint: "Adds \"Paste with Rustopy\" to folder menus in Explorer";
+                            checked <=> root.context-menu;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
+                        ToggleRow {
+                            title: "Take over Ctrl+V in Explorer";
+                            hint: "Experimental: pastes copied or cut files through Rustopy";
+                            checked <=> root.intercept-explorer;
                             toggled => { root.changed(); }
                         }
                         Divider { }

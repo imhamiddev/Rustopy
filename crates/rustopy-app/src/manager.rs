@@ -4,6 +4,7 @@
 //! to it through `slint::invoke_from_event_loop`, never by touching windows.
 
 use crate::bridge::{self, Models};
+use crate::explorer::{self, ExplorerHook};
 use crate::ipc::Request;
 use crate::monitor::Monitor;
 use crate::settings::{Concurrency, Settings, ThemeMode};
@@ -95,6 +96,7 @@ pub struct App {
     last_resources: Cell<Instant>,
     last_theme_check: Cell<Instant>,
     tray: RefCell<Option<Tray>>,
+    explorer: RefCell<Option<ExplorerHook>>,
     dark: Cell<bool>,
     quit_pending: Cell<bool>,
 }
@@ -138,6 +140,7 @@ impl App {
             last_resources: Cell::new(Instant::now() - Duration::from_secs(10)),
             last_theme_check: Cell::new(Instant::now()),
             tray: RefCell::new(None),
+            explorer: RefCell::new(None),
             dark: Cell::new(true),
             quit_pending: Cell::new(false),
         }
@@ -580,6 +583,32 @@ impl App {
         }
     }
 
+    /// Brings Explorer integration in line with the settings.
+    fn apply_integration(&self) {
+        let (context_menu, intercept) = {
+            let s = self.settings.borrow();
+            (s.context_menu, s.intercept_explorer)
+        };
+        if context_menu != platform::context_menu_installed() {
+            if let Err(e) = platform::set_context_menu(context_menu) {
+                tracing::error!(error = %e, "could not update the Explorer context menu");
+            }
+        }
+        let running = self.explorer.borrow().is_some();
+        if intercept && !running {
+            *self.explorer.borrow_mut() = explorer::start(|paste| {
+                let request = Request::Transfer {
+                    kind: paste.files.kind,
+                    dest: paste.dest,
+                    sources: paste.files.paths,
+                };
+                let _ = slint::invoke_from_event_loop(move || with_app(|a| a.handle(request)));
+            });
+        } else if !intercept && running {
+            *self.explorer.borrow_mut() = None;
+        }
+    }
+
     fn open_settings(self: &Rc<Self>) {
         if self.settings_window.borrow().is_none() {
             let window = match SettingsWindow::new() {
@@ -606,6 +635,8 @@ impl App {
         w.set_auto_close(s.auto_close);
         w.set_notifications(s.notifications);
         w.set_autostart(s.autostart);
+        w.set_context_menu(s.context_menu);
+        w.set_intercept_explorer(s.intercept_explorer);
         w.set_skip_duplicates(s.skip_duplicates);
         w.set_hash_duplicates(s.hash_duplicates);
         w.set_verify(s.verify);
@@ -625,6 +656,8 @@ impl App {
             s.auto_close = w.get_auto_close();
             s.notifications = w.get_notifications();
             s.autostart = w.get_autostart();
+            s.context_menu = w.get_context_menu();
+            s.intercept_explorer = w.get_intercept_explorer();
             s.skip_duplicates = w.get_skip_duplicates();
             s.hash_duplicates = w.get_hash_duplicates();
             s.verify = w.get_verify();
@@ -647,6 +680,7 @@ impl App {
             }
         }
         self.apply_theme();
+        self.apply_integration();
         self.pump(); // a higher concurrency limit may release queued jobs
     }
 }
@@ -657,6 +691,7 @@ pub fn run(initial: Option<Request>) -> Result<(), slint::PlatformError> {
     let app = Rc::new(App::new(Settings::load()));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     app.apply_theme();
+    app.apply_integration();
 
     let listening = crate::ipc::listen(|request| {
         let _ = slint::invoke_from_event_loop(move || with_app(|a| a.handle(request)));
