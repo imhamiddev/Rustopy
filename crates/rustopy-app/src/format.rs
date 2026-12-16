@@ -68,16 +68,19 @@ pub fn folder_label(path: &std::path::Path) -> String {
     s
 }
 
-/// Builds smooth SVG path data for the speed graph in a 100×40 viewbox.
+/// Size in logical pixels of the speed graph area in the details panel.
+/// The Slint `Path` uses the same numbers as its viewbox, so it maps 1:1.
+pub const GRAPH_SIZE: (f32, f32) = (252.0, 62.0);
+
+/// Builds smooth SVG path data for the speed graph in a `w` × `h` space.
 /// Returns `(line, area)`; the area path is closed along the bottom edge.
-pub fn graph_paths(history: &[f32]) -> (String, String) {
-    const W: f32 = 100.0;
-    const H: f32 = 40.0;
-    const PAD: f32 = 3.0;
+pub fn graph_paths(history: &[f32], w: f32, h: f32) -> (String, String) {
+    let (width, height) = (w, h);
+    const PAD: f32 = 4.0;
 
     if history.len() < 2 {
-        let y = H - PAD;
-        return (format!("M 0 {y} L {W} {y}"), format!("M 0 {y} L {W} {y} L {W} {H} L 0 {H} Z"));
+        let y = height - PAD;
+        return (format!("M 0 {y} L {width} {y}"), format!("M 0 {y} L {width} {y} L {width} {height} L 0 {height} Z"));
     }
     let peak = history.iter().cloned().fold(0.0f32, f32::max).max(1.0) * 1.12;
     let n = history.len();
@@ -85,8 +88,8 @@ pub fn graph_paths(history: &[f32]) -> (String, String) {
         .iter()
         .enumerate()
         .map(|(i, v)| {
-            let x = W * i as f32 / (n - 1) as f32;
-            let y = H - PAD - (v / peak) * (H - 2.0 * PAD);
+            let x = width * i as f32 / (n - 1) as f32;
+            let y = height - PAD - (v / peak) * (height - 2.0 * PAD);
             (x, y)
         })
         .collect();
@@ -100,7 +103,7 @@ pub fn graph_paths(history: &[f32]) -> (String, String) {
     }
     let last = pts[n - 1];
     d.push_str(&format!(" L {:.2} {:.2}", last.0, last.1));
-    let area = format!("{d} L {W} {H} L 0 {H} Z");
+    let area = format!("{d} L {width} {height} L 0 {height} Z");
     (d, area)
 }
 
@@ -153,11 +156,11 @@ mod tests {
 
     #[test]
     fn graph_is_well_formed() {
-        let (line, area) = graph_paths(&[]);
+        let (line, area) = graph_paths(&[], 100.0, 40.0);
         assert!(line.starts_with("M 0"));
         assert!(area.ends_with('Z'));
         let hist: Vec<f32> = (0..60).map(|i| 500.0 + (i as f32 * 0.4).sin() * 100.0).collect();
-        let (line, area) = graph_paths(&hist);
+        let (line, area) = graph_paths(&hist, 100.0, 40.0);
         assert!(line.starts_with("M 0.00"));
         assert_eq!(line.matches('Q').count(), 58);
         assert!(area.contains("L 100 40 L 0 40 Z"));

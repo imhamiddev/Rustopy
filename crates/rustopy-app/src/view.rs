@@ -221,7 +221,7 @@ pub fn build(snap: &Snapshot, resources: &str) -> ViewModel {
         format!("{} → {}", format::shorten_path(&from, 30), format::shorten_path(&to, 30))
     };
 
-    let (graph_line, graph_fill) = format::graph_paths(&snap.history);
+    let (graph_line, graph_fill) = format::graph_paths(&snap.history, format::GRAPH_SIZE.0, format::GRAPH_SIZE.1);
     let engine = snap
         .engine
         .map(|e| {

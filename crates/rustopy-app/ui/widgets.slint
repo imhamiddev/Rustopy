@@ -218,7 +218,7 @@ export component Segmented inherits Rectangle {
         spacing: 2px;
         for option[i] in root.options : Rectangle {
             border-radius: 7px;
-            background: root.current == i ? Theme.surface-raised : transparent;
+            background: root.current == i ? Theme.segment-selected : transparent;
             border-width: root.current == i ? 1px : 0px;
             border-color: Theme.card-border;
             animate background { duration: 120ms; }

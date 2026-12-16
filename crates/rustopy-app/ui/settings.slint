@@ -62,13 +62,14 @@ component ChoiceRow inherits Rectangle {
     in property <[string]> options;
     in-out property <int> current;
     callback selected();
-    height: 72px;
+    height: 82px;
 
     VerticalLayout {
-        padding: 10px;
+        padding-top: 10px;
+        padding-bottom: 12px;
         padding-left: 14px;
         padding-right: 14px;
-        spacing: 6px;
+        spacing: 7px;
         VerticalLayout {
             spacing: 1px;
             Text {

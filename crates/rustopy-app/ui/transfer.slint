@@ -80,6 +80,7 @@ component FileRow inherits Rectangle {
                 source: root.data.status == 2 ? Icons.check-circle
                     : root.data.status == 3 ? Icons.alert
                     : root.data.status == 4 ? Icons.skip
+                    : root.data.status == 1 ? Icons.bolt
                     : Icons.clock;
                 tint: root.data.status == 2 ? Theme.success
                     : root.data.status == 3 ? Theme.danger
@@ -188,8 +189,8 @@ export component TransferWindow inherits Window {
 
     // ---- details panel
     in-out property <bool> details-open: false;
-    in property <string> graph-line: "M 0 40 L 100 40";
-    in property <string> graph-fill: "M 0 40 L 100 40 L 100 40 Z";
+    in property <string> graph-line: "M 0 58 L 252 58";
+    in property <string> graph-fill: "M 0 58 L 252 58 L 252 62 L 0 62 Z";
     in property <string> speed-now-text: "0 B/s";
     in property <string> stat-files-left: "0";
     in property <string> stat-time-left: "--:--:--";
@@ -505,7 +506,7 @@ export component TransferWindow inherits Window {
                         height: 96px;
 
                         Card {
-                            horizontal-stretch: 3;
+                            horizontal-stretch: 1;
                             clip: true;
                             Text {
                                 x: 12px;
@@ -540,20 +541,20 @@ export component TransferWindow inherits Window {
                             Path {
                                 x: 1px;
                                 y: 32px;
-                                width: parent.width - 2px;
-                                height: parent.height - 33px;
-                                viewbox-width: 100;
-                                viewbox-height: 40;
+                                width: 252px;
+                                height: 62px;
+                                viewbox-width: 252;
+                                viewbox-height: 62;
                                 commands: root.graph-fill;
                                 fill: @linear-gradient(180deg, #34D39966 0%, #34D39900 100%);
                             }
                             Path {
                                 x: 1px;
                                 y: 32px;
-                                width: parent.width - 2px;
-                                height: parent.height - 33px;
-                                viewbox-width: 100;
-                                viewbox-height: 40;
+                                width: 252px;
+                                height: 62px;
+                                viewbox-width: 252;
+                                viewbox-height: 62;
                                 commands: root.graph-line;
                                 stroke: Theme.success;
                                 stroke-width: 1.6px;
@@ -562,7 +563,7 @@ export component TransferWindow inherits Window {
                             }
                         }
                         Card {
-                            horizontal-stretch: 2;
+                            width: 168px;
                             VerticalLayout {
                                 padding: 10px;
                                 spacing: 2px;
