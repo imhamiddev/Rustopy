@@ -10,7 +10,6 @@ repository = "https://github.com/imhamiddev/Rustopy"
 authors = ["imhamiddev"]
 
 [workspace.dependencies]
-anyhow = "1"
 blake3 = "1"
 crossbeam-channel = "0.5"
 parking_lot = "0.13"
