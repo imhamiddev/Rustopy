@@ -2,6 +2,7 @@
 
 pub mod bridge;
 pub mod cli;
+pub mod explorer;
 pub mod format;
 pub mod ipc;
 pub mod manager;
