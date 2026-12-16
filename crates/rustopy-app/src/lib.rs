@@ -7,3 +7,4 @@ pub mod platform;
 pub mod settings;
 pub mod view;
 pub mod ui;
+pub mod monitor;
