@@ -1,11 +1,12 @@
 //! Rustopy desktop application library.
 
+pub mod bridge;
 pub mod cli;
 pub mod format;
 pub mod ipc;
+pub mod monitor;
 pub mod platform;
 pub mod settings;
 pub mod view;
-pub mod ui;
-pub mod monitor;
 pub mod tray;
+pub mod ui;
