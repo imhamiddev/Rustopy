@@ -103,7 +103,7 @@ mod tests {
         match parse(&["copy", "/a/one.txt", "/a/two", "--to", "/b"]) {
             Action::Send(Request::Transfer { kind, dest, sources }) => {
                 assert_eq!(kind, JobKind::Copy);
-                assert_eq!(dest, PathBuf::from("/b"));
+                assert_eq!(dest, std::path::absolute("/b").unwrap());
                 assert_eq!(sources.len(), 2);
             }
             other => panic!("unexpected {other:?}"),
@@ -133,6 +133,9 @@ mod tests {
     fn simple_commands() {
         assert_eq!(parse(&["quit"]), Action::Send(Request::Quit));
         assert_eq!(parse(&["settings"]), Action::Send(Request::Settings));
-        assert_eq!(parse(&["paste", "-t", "/d"]), Action::PasteClipboard { dest: PathBuf::from("/d") });
+        assert_eq!(
+            parse(&["paste", "-t", "/d"]),
+            Action::PasteClipboard { dest: std::path::absolute("/d").unwrap() }
+        );
     }
 }
