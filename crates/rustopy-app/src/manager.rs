@@ -368,11 +368,22 @@ impl App {
         }
     }
 
-    fn show_all(&self) {
-        for e in self.entries.borrow().iter() {
+    /// Brings every window forward. With nothing open, the settings window
+    /// acts as the app's home so a launch is never invisible.
+    fn show_all(self: &Rc<Self>) {
+        let entries: Vec<_> = self.entries.borrow().clone();
+        for e in &entries {
             bring_to_front(&e.window);
         }
-        if let Some(w) = self.settings_window.borrow().as_ref() {
+        let settings_visible = self
+            .settings_window
+            .borrow()
+            .as_ref()
+            .map(|w| w.window().is_visible())
+            .unwrap_or(false);
+        if entries.is_empty() && !settings_visible {
+            self.open_settings();
+        } else if let Some(w) = self.settings_window.borrow().as_ref() {
             let _ = w.show();
         }
     }
@@ -686,7 +697,8 @@ impl App {
 }
 
 /// Runs the application until it is quit.
-pub fn run(initial: Option<Request>) -> Result<(), slint::PlatformError> {
+/// `open_home`: show the settings window at start (a manual launch).
+pub fn run(initial: Option<Request>, open_home: bool) -> Result<(), slint::PlatformError> {
     platform::register_app_id();
     let app = Rc::new(App::new(Settings::load()));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
@@ -706,6 +718,11 @@ pub fn run(initial: Option<Request>) -> Result<(), slint::PlatformError> {
     }
 
     *app.tray.borrow_mut() = Tray::create();
+    tracing::info!(tray = app.tray.borrow().is_some(), "Rustopy started");
+    // Without a tray icon there would be nothing to see at all.
+    if open_home || app.tray.borrow().is_none() {
+        app.open_settings();
+    }
     app.timer.start(TimerMode::Repeated, Duration::from_millis(400), || with_app(|a| a.tick()));
     if let Some(request) = initial {
         app.handle(request);

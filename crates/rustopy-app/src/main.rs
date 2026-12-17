@@ -21,6 +21,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 
 fn main() {
     let _log_guard = init_logging();
+    std::panic::set_hook(Box::new(|info| {
+        tracing::error!(%info, "panic");
+        platform::error_box("Rustopy crashed", &format!("{info}\n\nDetails are in the log folder: {}", settings::log_dir().display()));
+    }));
 
     let action = match Cli::try_parse() {
         Ok(cli) => cli.into_action(),
@@ -30,6 +34,7 @@ fn main() {
         }
     };
 
+    let mut background = false;
     let initial = match action {
         Action::Send(request) => {
             // A running instance takes the request and we are done.
@@ -53,15 +58,18 @@ fn main() {
             }
             Some(request)
         }
-        Action::Launch { .. } => {
+        Action::Launch { background: quiet } => {
             if ipc::send(&Request::Show).is_ok() {
                 return;
             }
+            background = quiet;
             None
         }
     };
 
-    if let Err(e) = manager::run(initial) {
+    let open_home = initial.is_none() && !background;
+    if let Err(e) = manager::run(initial, open_home) {
         tracing::error!(error = %e, "Rustopy stopped with an error");
+        platform::error_box("Rustopy could not start", &e.to_string());
     }
 }

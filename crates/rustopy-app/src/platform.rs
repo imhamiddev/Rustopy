@@ -60,6 +60,12 @@ pub fn notify(title: &str, body: &str) {
     imp::notify(title, body);
 }
 
+/// Shows a blocking error dialog (the app has no console, so this is how
+/// start-up failures become visible).
+pub fn error_box(title: &str, text: &str) {
+    imp::error_box(title, text);
+}
+
 /// Opens `path` in Explorer.
 pub fn open_folder(path: &Path) {
     imp::open_folder(path);
@@ -144,6 +150,16 @@ mod imp {
 
     pub fn open_folder(path: &Path) {
         let _ = std::process::Command::new("explorer.exe").arg(path).spawn();
+    }
+
+    pub fn error_box(title: &str, text: &str) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let (title, text) = (wide(title), wide(text));
+        // SAFETY: both buffers are NUL-terminated and outlive the call.
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+        }
     }
 
     fn hwnd_of(window: &slint::Window) -> Option<isize> {
@@ -474,6 +490,9 @@ mod imp {
         tracing::info!(%title, %body, "notification");
     }
     pub fn open_folder(_path: &Path) {}
+    pub fn error_box(title: &str, text: &str) {
+        tracing::error!(%title, %text, "error");
+    }
     pub fn style_window(_window: &slint::Window) {}
     pub fn install_drop_target(
         _window: &slint::Window,
