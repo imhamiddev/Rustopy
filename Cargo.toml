@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/rustopy-core", "crates/rustopy-app"]
+members = ["crates/rustopy-core", "crates/rustopy-app", "crates/rustopy-shell"]
 
 [workspace.package]
 version = "0.1.1"
