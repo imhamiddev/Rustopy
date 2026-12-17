@@ -9,7 +9,7 @@ shows what is going on.
 Download from the [Releases](https://github.com/imhamiddev/Rustopy/releases) page:
 
 - `Rustopy-Setup-<version>.exe` – per-user installer (no admin rights), optional "start with Windows"
-- `Rustopy-<version>-windows-x64.zip` – portable `rustopy.exe`
+- `Rustopy-<version>-windows-x64.zip` – portable `rustopy.exe` (no Explorer replacement; use the installer for that)
 
 ## Features
 
@@ -34,7 +34,8 @@ Download from the [Releases](https://github.com/imhamiddev/Rustopy/releases) pag
 | Copy or move from a script | `rustopy copy <files…> --to <folder>` / `rustopy move <files…> --to <folder>` |
 | Paste what Explorer copied or cut | `rustopy paste --to <folder>` |
 | Explorer right-click | Settings → **Right-click menu** adds "Paste with Rustopy" (under *Show more options* on Windows 11) |
-| Replace Explorer's Ctrl+V | Settings → **Take over Ctrl+V in Explorer** (experimental, off by default) |
+| Replace Explorer's copy and move | Install with **Setup.exe** and keep "Replace Explorer's copy and move" ticked, then restart Explorer once. Drag-and-drop and Ctrl+V in Explorer now open Rustopy. Switch it off any time in Settings. |
+| Ctrl+V only (portable use) | Settings → **Take over Ctrl+V in Explorer** (experimental, off by default) |
 | Settings | the gear in any transfer window, or the tray menu |
 
 Rustopy keeps running in the tray; later launches hand their work to the running
@@ -42,8 +43,11 @@ instance.
 
 ## Known limitations
 
-- Windows' own drag-and-drop between Explorer windows cannot be intercepted
-  without a shell extension; use Ctrl+V or the context menu.
+- The replacement is a shell extension (`rustopy_shell.dll`) loaded into Explorer
+  that patches Explorer's copy engine. It needs the installer (administrator
+  rights) and is new: anything it does not understand (renames, deletes, same-drive
+  moves, silent operations) is left to Explorer, and so is every copy when
+  Rustopy cannot be reached. Log: `%LOCALAPPDATA%\Rustopy\logs\shell.log`.
 - The Windows 11 modern context menu needs a packaged app identity; the classic
   registry entries are used instead.
 - Pause/resume works while Rustopy is running; transfers do not survive a restart.
@@ -56,6 +60,7 @@ instance.
 | --- | --- |
 | `crates/rustopy-core` | UI-free transfer engine (scan, copy, conflicts, retry, tuning, hashing) |
 | `crates/rustopy-app` | Slint UI, tray, settings, single-instance IPC, Explorer integration |
+| `crates/rustopy-shell` | Shell extension DLL that hands Explorer's copy/move operations to Rustopy |
 | `installer/` | Inno Setup script |
 
 ## Building
