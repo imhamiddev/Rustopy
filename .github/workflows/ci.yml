@@ -56,7 +56,7 @@ jobs:
       - name: Build release
         run: |
           set +e
-          cargo build --release -p rustopy-app 2>&1 | tee build.log
+          cargo build --release -p rustopy-app -p rustopy-shell 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
             echo "::error title=release build failed (exit $status)::$(tail -n 60 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
@@ -67,7 +67,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rustopy-windows-x64
-          path: target/release/rustopy.exe
+          path: |
+            target/release/rustopy.exe
+            target/release/rustopy_shell.dll
           if-no-files-found: error
 
   core-linux:

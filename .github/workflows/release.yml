@@ -33,7 +33,7 @@ jobs:
       - name: Build release binary
         run: |
           set +e
-          cargo build --release -p rustopy-app 2>&1 | tee build.log
+          cargo build --release -p rustopy-app -p rustopy-shell 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
             echo "::error title=release build failed (exit $status)::$(tail -n 60 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
@@ -43,7 +43,7 @@ jobs:
       - name: Portable zip
         run: |
           mkdir dist
-          cp target/release/rustopy.exe LICENSE README.md dist/
+          cp target/release/rustopy.exe target/release/rustopy_shell.dll LICENSE README.md dist/
           powershell -NoProfile -Command "Compress-Archive -Path dist/* -DestinationPath Rustopy-$VERSION-windows-x64.zip"
 
       # The installer is a bonus: a failure here must not block the release.
