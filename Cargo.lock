@@ -4572,7 +4572,7 @@ dependencies = [
 
 [[package]]
 name = "rustopy-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "clap",
@@ -4601,7 +4601,7 @@ dependencies = [
 
 [[package]]
 name = "rustopy-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake3",
  "crossbeam-channel",
