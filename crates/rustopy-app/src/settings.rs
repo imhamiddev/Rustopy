@@ -74,6 +74,9 @@ pub struct Settings {
     pub auto_close: bool,
     pub notifications: bool,
     pub autostart: bool,
+    /// Let the Explorer shell extension (installed by Setup) hand Explorer's
+    /// copy and move operations to Rustopy.
+    pub replace_explorer: bool,
     /// Take over Ctrl+V in Explorer and on the desktop (experimental).
     pub intercept_explorer: bool,
     /// "Paste with Rustopy" entries in Explorer's right-click menu.
@@ -94,6 +97,7 @@ impl Default for Settings {
             auto_close: true,
             notifications: true,
             autostart: false,
+            replace_explorer: true,
             intercept_explorer: false,
             context_menu: false,
             theme: ThemeMode::System,
@@ -188,7 +192,8 @@ mod tests {
         assert_eq!(s.concurrency.limit(), 1);
         assert_eq!(s.conflict, ConflictPolicy::Ask);
         assert_eq!(s.retries, 3);
-        assert!(!s.intercept_explorer && !s.context_menu, "invasive integrations are opt-in");
+        assert!(s.replace_explorer);
+        assert!(!s.intercept_explorer && !s.context_menu, "the experimental hooks are opt-in");
     }
 
     #[test]

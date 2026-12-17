@@ -596,10 +596,11 @@ impl App {
 
     /// Brings Explorer integration in line with the settings.
     fn apply_integration(&self) {
-        let (context_menu, intercept) = {
+        let (context_menu, intercept, replace) = {
             let s = self.settings.borrow();
-            (s.context_menu, s.intercept_explorer)
+            (s.context_menu, s.intercept_explorer, s.replace_explorer)
         };
+        platform::set_replace_flag(replace);
         if context_menu != platform::context_menu_installed() {
             if let Err(e) = platform::set_context_menu(context_menu) {
                 tracing::error!(error = %e, "could not update the Explorer context menu");
@@ -646,6 +647,7 @@ impl App {
         w.set_auto_close(s.auto_close);
         w.set_notifications(s.notifications);
         w.set_autostart(s.autostart);
+        w.set_replace_explorer(s.replace_explorer);
         w.set_context_menu(s.context_menu);
         w.set_intercept_explorer(s.intercept_explorer);
         w.set_skip_duplicates(s.skip_duplicates);
@@ -667,6 +669,7 @@ impl App {
             s.auto_close = w.get_auto_close();
             s.notifications = w.get_notifications();
             s.autostart = w.get_autostart();
+            s.replace_explorer = w.get_replace_explorer();
             s.context_menu = w.get_context_menu();
             s.intercept_explorer = w.get_intercept_explorer();
             s.skip_duplicates = w.get_skip_duplicates();

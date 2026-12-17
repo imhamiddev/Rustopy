@@ -23,6 +23,12 @@ pub fn clear_clipboard() {
     imp::clear_clipboard();
 }
 
+/// Tells the Explorer shell extension whether it may take copy/move operations
+/// over (`HKCU\Software\Rustopy\ReplaceExplorer`).
+pub fn set_replace_flag(enabled: bool) {
+    imp::set_replace_flag(enabled);
+}
+
 /// Are the "Paste with Rustopy" menu entries installed for this user?
 pub fn context_menu_installed() -> bool {
     imp::context_menu_installed()
@@ -281,6 +287,12 @@ mod imp {
     ];
     const CLASSES: &str = r"Software\Classes";
 
+    pub fn set_replace_flag(enabled: bool) {
+        if let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Rustopy") {
+            let _ = key.set_value("ReplaceExplorer", &u32::from(enabled));
+        }
+    }
+
     pub fn context_menu_installed() -> bool {
         RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey_with_flags(format!(r"{CLASSES}\{}", MENU_ENTRIES[0].0), KEY_READ)
@@ -469,6 +481,7 @@ mod imp {
         None
     }
     pub fn clear_clipboard() {}
+    pub fn set_replace_flag(_enabled: bool) {}
     pub fn context_menu_installed() -> bool {
         false
     }

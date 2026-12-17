@@ -111,6 +111,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> auto-close;
     in-out property <bool> notifications;
     in-out property <bool> autostart;
+    in-out property <bool> replace-explorer;
     in-out property <bool> context-menu;
     in-out property <bool> intercept-explorer;
     in-out property <bool> skip-duplicates;
@@ -180,6 +181,13 @@ export component SettingsWindow inherits Window {
                     general := VerticalLayout {
                         padding-top: 2px;
                         padding-bottom: 2px;
+                        ToggleRow {
+                            title: "Replace Explorer's copy and move";
+                            hint: "Drag-and-drop and Ctrl+V use Rustopy (installed by Setup)";
+                            checked <=> root.replace-explorer;
+                            toggled => { root.changed(); }
+                        }
+                        Divider { }
                         ToggleRow {
                             title: "Close when finished";
                             hint: "Windows close by themselves after a clean transfer";
