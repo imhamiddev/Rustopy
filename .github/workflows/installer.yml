@@ -43,7 +43,7 @@ jobs:
             echo "::error title=ISCC not found::$(tail -n 30 choco.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             exit 1
           fi
-          "$iscc" "/DAppVersion=$v" installer/rustopy.iss > iscc.log 2>&1
+          MSYS_NO_PATHCONV=1 "$iscc" "/DAppVersion=$v" installer/rustopy.iss > iscc.log 2>&1
           status=$?
           if [ $status -ne 0 ]; then
             echo "::error title=ISCC failed (exit $status)::$(tail -n 40 iscc.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
