@@ -36,7 +36,7 @@ Download from the [Releases](https://github.com/imhamiddev/Rustopy/releases) pag
 | Explorer right-click | Settings → **Right-click menu** adds "Paste with Rustopy" (under *Show more options* on Windows 11) |
 | Replace Explorer's copy and move | Install with **Setup.exe** and keep "Replace Explorer's copy and move" ticked, then restart Explorer once. Drag-and-drop and Ctrl+V in Explorer now open Rustopy. Switch it off any time in Settings. |
 | Ctrl+V only (portable use) | Settings → **Take over Ctrl+V in Explorer** (experimental, off by default) |
-| Settings | the gear in any transfer window, or the tray menu |
+| Settings | the gear in any transfer window, or the tray menu; the **Diagnostics** box shows whether the Explorer extension is registered and loaded |
 
 Rustopy keeps running in the tray; later launches hand their work to the running
 instance.
