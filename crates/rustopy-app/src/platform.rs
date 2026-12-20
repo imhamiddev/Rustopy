@@ -72,6 +72,11 @@ pub fn error_box(title: &str, text: &str) {
     imp::error_box(title, text);
 }
 
+/// Human-readable state of the Explorer integration, for the diagnostics box.
+pub fn integration_report() -> String {
+    imp::integration_report()
+}
+
 /// Opens `path` in Explorer.
 pub fn open_folder(path: &Path) {
     imp::open_folder(path);
@@ -98,7 +103,7 @@ mod imp {
     use super::*;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use std::ffi::c_void;
-    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
     use winreg::RegKey;
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -320,6 +325,103 @@ mod imp {
         Ok(())
     }
 
+
+    // ---------------------------------------------------------------- diagnostics
+
+    const SHELL_CLSID: &str = "{7E1D2C94-5B0A-4F63-8A21-9C4B6D3E5F10}";
+
+    fn wide_equals(buf: &[u16], name: &str) -> bool {
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..len]).eq_ignore_ascii_case(name)
+    }
+
+    /// Is `module` loaded in any running explorer.exe? `None` if that cannot be told.
+    fn explorer_has_module(module: &str) -> Option<bool> {
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, Process32FirstW, Process32NextW,
+            MODULEENTRY32W, PROCESSENTRY32W, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32, TH32CS_SNAPPROCESS,
+        };
+        // SAFETY: documented ToolHelp enumeration; every handle is closed.
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return None;
+            }
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut pids = Vec::new();
+            if Process32FirstW(snapshot, &mut entry) != 0 {
+                loop {
+                    if wide_equals(&entry.szExeFile, "explorer.exe") {
+                        pids.push(entry.th32ProcessID);
+                    }
+                    if Process32NextW(snapshot, &mut entry) == 0 {
+                        break;
+                    }
+                }
+            }
+            CloseHandle(snapshot);
+            if pids.is_empty() {
+                return None;
+            }
+            for pid in pids {
+                let modules = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+                if modules == INVALID_HANDLE_VALUE {
+                    continue;
+                }
+                let mut m: MODULEENTRY32W = std::mem::zeroed();
+                m.dwSize = std::mem::size_of::<MODULEENTRY32W>() as u32;
+                let mut found = false;
+                if Module32FirstW(modules, &mut m) != 0 {
+                    loop {
+                        if wide_equals(&m.szModule, module) {
+                            found = true;
+                            break;
+                        }
+                        if Module32NextW(modules, &mut m) == 0 {
+                            break;
+                        }
+                    }
+                }
+                CloseHandle(modules);
+                if found {
+                    return Some(true);
+                }
+            }
+            Some(false)
+        }
+    }
+
+    pub fn integration_report() -> String {
+        let registered = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(format!(r"Software\Classes\CLSID\{SHELL_CLSID}\InprocServer32"), KEY_READ)
+            .is_ok();
+        let switch_on = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(r"Software\Rustopy", KEY_READ)
+            .and_then(|k| k.get_value::<u32, _>("ReplaceExplorer"))
+            .map(|v| v == 1)
+            .unwrap_or(false);
+        let loaded = match explorer_has_module("rustopy_shell.dll") {
+            Some(true) => "yes",
+            Some(false) => "no - restart Explorer (or sign out and in)",
+            None => "unknown",
+        };
+        let last = std::env::var_os("LOCALAPPDATA")
+            .map(|d| PathBuf::from(d).join("Rustopy").join("logs").join("shell.log"))
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| t.lines().rev().find(|l| !l.trim().is_empty()).map(str::to_string))
+            .unwrap_or_else(|| "(no shell.log yet)".to_string());
+        format!(
+            "Version {}\nShell extension registered: {}\nLoaded in Explorer: {}\nReplace switch: {}\nLast shell log line: {}",
+            env!("CARGO_PKG_VERSION"),
+            if registered { "yes" } else { "no - install with Setup.exe" },
+            loaded,
+            if switch_on { "on" } else { "off" },
+            last
+        )
+    }
+
     pub struct DropGuardInner {
         hwnd: windows::Win32::Foundation::HWND,
     }
@@ -503,6 +605,9 @@ mod imp {
         tracing::info!(%title, %body, "notification");
     }
     pub fn open_folder(_path: &Path) {}
+    pub fn integration_report() -> String {
+        "Explorer integration is only available on Windows.".to_string()
+    }
     pub fn error_box(title: &str, text: &str) {
         tracing::error!(%title, %text, "error");
     }

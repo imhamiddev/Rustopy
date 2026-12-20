@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icons, IconButton, Segmented, ToggleSwitch, Card } from "widgets.slint";
+import { Icons, IconButton, PillButton, Segmented, ToggleSwitch, Card } from "widgets.slint";
 
 component SectionTitle inherits Rectangle {
     in property <string> text;
@@ -105,8 +105,10 @@ export component SettingsWindow inherits Window {
     background: Theme.bg-bottom;
     min-width: 460px;
     max-width: 460px;
-    min-height: lay.preferred-height + 2px;
-    max-height: lay.preferred-height + 2px;
+    min-height: root.wanted-height;
+    max-height: root.wanted-height;
+    // Never taller than a laptop screen can show: the body scrolls instead.
+    out property <length> wanted-height: min(38px + body.preferred-height + 2px, 600px);
 
     in-out property <bool> auto-close;
     in-out property <bool> notifications;
@@ -121,9 +123,12 @@ export component SettingsWindow inherits Window {
     in-out property <int> concurrency-index;
     in-out property <int> conflict-index;
     in-out property <int> retries-index;
+    in property <string> diagnostics-text;
 
     callback changed();
     callback close-clicked();
+    callback diagnostics-refresh();
+    callback open-logs-clicked();
 
     Rectangle {
         background: @linear-gradient(180deg, Theme.bg-top 0%, Theme.bg-bottom 100%);
@@ -169,121 +174,177 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            VerticalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                padding-bottom: 14px;
-                spacing: 0px;
+            // Scrollable body (mouse wheel or drag).
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 160px;
+                clip: true;
 
-                SectionTitle { text: "GENERAL"; }
-                Card {
-                    height: general.preferred-height;
-                    general := VerticalLayout {
-                        padding-top: 2px;
-                        padding-bottom: 2px;
-                        ToggleRow {
-                            title: "Replace Explorer's copy and move";
-                            hint: "Drag-and-drop and Ctrl+V use Rustopy (installed by Setup)";
-                            checked <=> root.replace-explorer;
-                            toggled => { root.changed(); }
+                flick := Flickable {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    viewport-width: self.width;
+                    viewport-height: body.preferred-height;
+
+                    body := VerticalLayout {
+                        width: flick.width;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-bottom: 14px;
+                        spacing: 0px;
+
+                        SectionTitle { text: "GENERAL"; }
+                        Card {
+                            height: general.preferred-height;
+                            general := VerticalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                ToggleRow {
+                                    title: "Replace Explorer's copy and move";
+                                    hint: "Drag-and-drop and Ctrl+V use Rustopy (installed by Setup)";
+                                    checked <=> root.replace-explorer;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Close when finished";
+                                    hint: "Windows close by themselves after a clean transfer";
+                                    checked <=> root.auto-close;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Notify when finished";
+                                    hint: "Show a Windows notification after each transfer";
+                                    checked <=> root.notifications;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Start with Windows";
+                                    hint: "Run quietly in the tray after you sign in";
+                                    checked <=> root.autostart;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Right-click menu";
+                                    hint: "Adds \"Paste with Rustopy\" to folder menus in Explorer";
+                                    checked <=> root.context-menu;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Take over Ctrl+V in Explorer";
+                                    hint: "Experimental: pastes copied or cut files through Rustopy";
+                                    checked <=> root.intercept-explorer;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ChoiceRow {
+                                    title: "Appearance";
+                                    hint: "System follows the Windows app mode";
+                                    options: ["System", "Dark", "Light"];
+                                    current <=> root.theme-index;
+                                    selected => { root.changed(); }
+                                }
+                            }
                         }
-                        Divider { }
-                        ToggleRow {
-                            title: "Close when finished";
-                            hint: "Windows close by themselves after a clean transfer";
-                            checked <=> root.auto-close;
-                            toggled => { root.changed(); }
+
+                        SectionTitle { text: "TRANSFERS"; }
+                        Card {
+                            height: transfers.preferred-height;
+                            transfers := VerticalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                ChoiceRow {
+                                    title: "Run at the same time";
+                                    hint: "Extra transfers wait in the queue by default";
+                                    options: ["One by one", "2", "3", "All at once"];
+                                    current <=> root.concurrency-index;
+                                    selected => { root.changed(); }
+                                }
+                                Divider { }
+                                ChoiceRow {
+                                    title: "When a file already exists";
+                                    hint: "Applies to new transfers";
+                                    options: ["Ask", "Replace", "Skip", "Keep both", "If newer"];
+                                    current <=> root.conflict-index;
+                                    selected => { root.changed(); }
+                                }
+                                Divider { }
+                                ChoiceRow {
+                                    title: "Retry failed files automatically";
+                                    hint: "Attempts before a file is reported as failed";
+                                    options: ["Off", "1", "3", "5"];
+                                    current <=> root.retries-index;
+                                    selected => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Skip duplicates";
+                                    hint: "Same name, size and date at the destination";
+                                    checked <=> root.skip-duplicates;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Detect duplicates by content";
+                                    hint: "Also compares file hashes (slower, more accurate)";
+                                    checked <=> root.hash-duplicates;
+                                    toggled => { root.changed(); }
+                                }
+                                Divider { }
+                                ToggleRow {
+                                    title: "Verify copied files";
+                                    hint: "Re-reads every file after copying (slower)";
+                                    checked <=> root.verify;
+                                    toggled => { root.changed(); }
+                                }
+                            }
                         }
-                        Divider { }
-                        ToggleRow {
-                            title: "Notify when finished";
-                            hint: "Show a Windows notification after each transfer";
-                            checked <=> root.notifications;
-                            toggled => { root.changed(); }
-                        }
-                        Divider { }
-                        ToggleRow {
-                            title: "Start with Windows";
-                            hint: "Run quietly in the tray after you sign in";
-                            checked <=> root.autostart;
-                            toggled => { root.changed(); }
-                        }
-                        Divider { }
-                        ToggleRow {
-                            title: "Right-click menu";
-                            hint: "Adds \"Paste with Rustopy\" to folder menus in Explorer";
-                            checked <=> root.context-menu;
-                            toggled => { root.changed(); }
-                        }
-                        Divider { }
-                        ToggleRow {
-                            title: "Take over Ctrl+V in Explorer";
-                            hint: "Experimental: pastes copied or cut files through Rustopy";
-                            checked <=> root.intercept-explorer;
-                            toggled => { root.changed(); }
-                        }
-                        Divider { }
-                        ChoiceRow {
-                            title: "Appearance";
-                            hint: "System follows the Windows app mode";
-                            options: ["System", "Dark", "Light"];
-                            current <=> root.theme-index;
-                            selected => { root.changed(); }
+
+                        SectionTitle { text: "DIAGNOSTICS"; }
+                        Card {
+                            height: diag.preferred-height;
+                            diag := VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                Text {
+                                    text: root.diagnostics-text;
+                                    font-size: 11px;
+                                    color: Theme.text-2;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: end;
+                                    PillButton {
+                                        text: "Refresh";
+                                        clicked => { root.diagnostics-refresh(); }
+                                    }
+                                    PillButton {
+                                        text: "Open log folder";
+                                        icon: Icons.folder;
+                                        clicked => { root.open-logs-clicked(); }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                SectionTitle { text: "TRANSFERS"; }
-                Card {
-                    height: transfers.preferred-height;
-                    transfers := VerticalLayout {
-                        padding-top: 2px;
-                        padding-bottom: 2px;
-                        ChoiceRow {
-                            title: "Run at the same time";
-                            hint: "Extra transfers wait in the queue by default";
-                            options: ["One by one", "2", "3", "All at once"];
-                            current <=> root.concurrency-index;
-                            selected => { root.changed(); }
-                        }
-                        Divider { }
-                        ChoiceRow {
-                            title: "When a file already exists";
-                            hint: "Applies to new transfers";
-                            options: ["Ask", "Replace", "Skip", "Keep both", "If newer"];
-                            current <=> root.conflict-index;
-                            selected => { root.changed(); }
-                        }
-                        Divider { }
-                        ChoiceRow {
-                            title: "Retry failed files automatically";
-                            hint: "Attempts before a file is reported as failed";
-                            options: ["Off", "1", "3", "5"];
-                            current <=> root.retries-index;
-                            selected => { root.changed(); }
-                        }
-                        Divider { }
-                        ToggleRow {
-                            title: "Skip duplicates";
-                            hint: "Same name, size and date at the destination";
-                            checked <=> root.skip-duplicates;
-                            toggled => { root.changed(); }
-                        }
-                        Divider { }
-                        ToggleRow {
-                            title: "Detect duplicates by content";
-                            hint: "Also compares file hashes (slower, more accurate)";
-                            checked <=> root.hash-duplicates;
-                            toggled => { root.changed(); }
-                        }
-                        Divider { }
-                        ToggleRow {
-                            title: "Verify copied files";
-                            hint: "Re-reads every file after copying (slower)";
-                            checked <=> root.verify;
-                            toggled => { root.changed(); }
-                        }
-                    }
+                // Scroll indicator.
+                Rectangle {
+                    visible: flick.viewport-height > flick.height;
+                    x: parent.width - 7px;
+                    width: 4px;
+                    border-radius: 2px;
+                    background: Theme.text-3.with-alpha(0.55);
+                    height: max(28px, flick.height * flick.height / flick.viewport-height);
+                    y: (flick.height - self.height) * (-flick.viewport-y / max(flick.viewport-height - flick.height, 1px));
                 }
             }
         }

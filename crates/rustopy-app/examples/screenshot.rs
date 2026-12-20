@@ -159,6 +159,8 @@ fn main() {
     ui.set_skip_duplicates(true);
     ui.set_retries_index(2);
     ui.show().unwrap();
-    render(&window, 640, &out.join("scratch.ppm"));
-    render(&window, 640, &out.join("09-settings.ppm"));
+    ui.set_diagnostics_text("Version 0.1.2\nShell extension registered: yes\nLoaded in Explorer: yes\nReplace switch: on\nLast shell log line: [1] Explorer copy/move hooks installed".into());
+    render(&window, 700, &out.join("scratch.ppm"));
+    let height = ui.get_wanted_height().ceil() as u32;
+    render(&window, height, &out.join("09-settings.ppm"));
 }

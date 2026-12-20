@@ -631,6 +631,13 @@ impl App {
                 }
             };
             window.on_changed(move || with_app(|a| a.settings_changed()));
+            let weak_diag = window.as_weak();
+            window.on_diagnostics_refresh(move || {
+                if let Some(w) = weak_diag.upgrade() {
+                    w.set_diagnostics_text(platform::integration_report().as_str().into());
+                }
+            });
+            window.on_open_logs_clicked(|| platform::open_folder(&crate::settings::log_dir()));
             let weak = window.as_weak();
             window.on_close_clicked(move || {
                 if let Some(w) = weak.upgrade() {
@@ -647,6 +654,7 @@ impl App {
         w.set_auto_close(s.auto_close);
         w.set_notifications(s.notifications);
         w.set_autostart(s.autostart);
+        w.set_diagnostics_text(platform::integration_report().as_str().into());
         w.set_replace_explorer(s.replace_explorer);
         w.set_context_menu(s.context_menu);
         w.set_intercept_explorer(s.intercept_explorer);
