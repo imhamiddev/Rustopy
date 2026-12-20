@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use windows::core::{implement, Interface, IUnknown, Ref, BOOL, GUID, HRESULT, PCWSTR};
 use windows::Win32::Foundation::{CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, S_FALSE, S_OK};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoTaskMemFree, IClassFactory, IClassFactory_Impl, CLSCTX_INPROC_SERVER,
+    CoCreateInstance, CoTaskMemFree, IClassFactory, IClassFactory_Impl, IDataObject, CLSCTX_INPROC_SERVER,
 };
 use windows::Win32::System::LibraryLoader::{
     GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
@@ -33,7 +33,8 @@ use windows::Win32::System::LibraryLoader::{
 use windows::Win32::System::Memory::{VirtualProtect, PAGE_PROTECTION_FLAGS, PAGE_READWRITE};
 use windows::Win32::System::Ole::{IOleCommandTarget, IOleCommandTarget_Impl, OLECMD, OLECMDTEXT};
 use windows::Win32::UI::Shell::{
-    FileOperation, IFileOperation, IFileOperation_Vtbl, IShellItem, IShellItemArray, SIGDN_FILESYSPATH,
+    FileOperation, IFileOperation, IFileOperation_Vtbl, IShellItem, IShellItemArray,
+    SHCreateShellItemArrayFromDataObject, SIGDN_FILESYSPATH,
 };
 
 /// CLSID of the shell service object registered by the installer.
@@ -47,8 +48,16 @@ fn log(message: &str) {
     let Some(dir) = std::env::var_os("LOCALAPPDATA") else { return };
     let dir = PathBuf::from(dir).join("Rustopy").join("logs");
     let _ = std::fs::create_dir_all(&dir);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("shell.log")) {
-        let _ = writeln!(f, "{message}");
+    let file = dir.join("shell.log");
+    if std::fs::metadata(&file).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+        let _ = std::fs::rename(&file, dir.join("shell.log.old"));
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+        let _ = writeln!(f, "[{secs}] {message}");
     }
 }
 
@@ -102,9 +111,7 @@ unsafe fn item_path(raw: *mut c_void) -> Option<PathBuf> {
     text.map(PathBuf::from)
 }
 
-unsafe fn items_paths(raw: *mut c_void) -> Option<Vec<PathBuf>> {
-    let unknown = IUnknown::from_raw_borrowed(&raw)?;
-    let array = unknown.cast::<IShellItemArray>().ok()?;
+unsafe fn array_paths(array: &IShellItemArray) -> Option<Vec<PathBuf>> {
     let count = array.GetCount().ok()?;
     let mut out = Vec::with_capacity(count as usize);
     for i in 0..count {
@@ -115,6 +122,21 @@ unsafe fn items_paths(raw: *mut c_void) -> Option<Vec<PathBuf>> {
         out.push(PathBuf::from(text?));
     }
     Some(out)
+}
+
+/// Explorer passes the items as an `IShellItemArray` or, for drag-and-drop and
+/// paste, as the `IDataObject` it got from the drag source or the clipboard.
+unsafe fn items_paths(raw: *mut c_void) -> Option<Vec<PathBuf>> {
+    let unknown = IUnknown::from_raw_borrowed(&raw)?;
+    if let Ok(array) = unknown.cast::<IShellItemArray>() {
+        return array_paths(&array);
+    }
+    if let Ok(data) = unknown.cast::<IDataObject>() {
+        let array: IShellItemArray = SHCreateShellItemArrayFromDataObject(&data).ok()?;
+        return array_paths(&array);
+    }
+    log("items were given in a container type that is not supported");
+    None
 }
 
 fn mark_other(key: usize) {
@@ -133,8 +155,14 @@ unsafe fn record_single(key: usize, kind: Kind, item: *mut c_void, dest: *mut c_
 
 unsafe fn record_many(key: usize, kind: Kind, items: *mut c_void, dest: *mut c_void) {
     match (items_paths(items), item_path(dest)) {
-        (Some(srcs), Some(dst)) if !srcs.is_empty() => with_pending(key, |p| p.ops.push((kind, srcs, dst))),
-        _ => mark_other(key),
+        (Some(srcs), Some(dst)) if !srcs.is_empty() => {
+            log(&format!("recorded {} item(s) -> {}", srcs.len(), dst.display()));
+            with_pending(key, |p| p.ops.push((kind, srcs, dst)))
+        }
+        _ => {
+            log("could not resolve the items or destination to file-system paths");
+            mark_other(key)
+        }
     }
 }
 
@@ -206,8 +234,23 @@ fn send_to_app(kind: Kind, sources: &[PathBuf], dest: &Path) -> bool {
 /// `true` when Rustopy took the operation over and Explorer must not run it.
 fn try_take_over(key: usize) -> bool {
     let pending = STATE.lock().ok().and_then(|mut g| g.as_mut().and_then(|m| m.remove(&key)));
-    let Some(pending) = pending else { return false };
-    if !replacement_enabled() || pending.silent || pending.other || pending.ops.is_empty() {
+    let Some(pending) = pending else {
+        log("PerformOperations: nothing recorded, leaving it to Explorer");
+        return false;
+    };
+    let reason = if !replacement_enabled() {
+        Some("the Replace switch is off")
+    } else if pending.silent {
+        Some("silent operation")
+    } else if pending.other {
+        Some("contains an operation Rustopy does not take over (rename, delete, new item, virtual folder, ...)")
+    } else if pending.ops.is_empty() {
+        Some("no copy or move was recorded")
+    } else {
+        None
+    };
+    if let Some(reason) = reason {
+        log(&format!("leaving it to Explorer: {reason}"));
         return false;
     }
     // A same-volume move is an instant rename in Explorer already.
@@ -216,12 +259,14 @@ fn try_take_over(key: usize) -> bool {
         .iter()
         .any(|(kind, srcs, dst)| *kind == Kind::Move && srcs.iter().all(|s| same_volume(s, dst)));
     if instant_move {
+        log("leaving it to Explorer: same-drive move is instant");
         return false;
     }
 
     let mut sent_any = false;
     for (kind, sources, dest) in &pending.ops {
         if send_to_app(*kind, sources, dest) {
+            log(&format!("handed {} item(s) to Rustopy -> {}", sources.len(), dest.display()));
             sent_any = true;
         } else if !sent_any {
             log("Rustopy not reachable: leaving the operation to Explorer");
@@ -436,6 +481,8 @@ pub unsafe extern "system" fn DllGetClassObject(clsid: *const GUID, iid: *const 
     if *clsid != CLSID_RUSTOPY_SHELL {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
+    log("DllGetClassObject called: loaded into Explorer");
+    install_hooks();
     let factory: IClassFactory = Factory.into();
     factory.query(iid, object)
 }
